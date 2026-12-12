@@ -1,14 +1,20 @@
 name: VPN Gate Node Check
 
-# 模板仓库默认不配置定时任务：需要自动更新时，把下面三行的注释取消并按需调整 cron。
-# 额度建议：Cloudflare Workers 免费额度为 10 万次/天，建议设为每 2~4 小时运行一次（例如 '0 */2 * * *'），
-# 单次检测约消耗 150~200 次请求，全天仅占约 2% 免费额度；仓库连续 60 天无提交会让定时任务自动停用。
-#
-# on:
-#   schedule:
-#     - cron: '0 */2 * * *'
-
+# 定时任务已启用：每 2 小时一次。
+# 依据 GitHub 官方文档（events-that-trigger-workflows / schedule）：
+#   1) 定时任务只在「默认分支」上跑，且用默认分支最新 commit 的这份 yml；
+#   2) 整点是 GitHub Actions 高负载时段，定时会被延迟甚至排队丢弃 —— 所以这里用 :17 而不是整点；
+#   3) 公开仓库连续 60 天无活动，定时任务会被自动停用；
+#   4) ⚠️ 公开仓库被 Fork 时，Fork 里的定时任务默认是「已禁用」状态 ——
+#      必须在 Fork 的 Actions 页面点 Enable workflow，否则每 2 小时不会自己跑；
+#      同理 Fork 默认不开 Actions，要先启用。
+#   5) 最短间隔 5 分钟。
+# 额度估算：CF Workers 免费版 10 万次/天；一轮约 150~200 次请求，12 轮/天 ≈ 2400 次 ≈ 日额 2.4%。
 on:
+  schedule:
+    # 每 2 小时的第 17 分钟；timezone 让时间按北京时间理解（00:17 / 02:17 / 04:17 ...）
+    - cron: '17 */2 * * *'
+      timezone: 'Asia/Shanghai'
   workflow_dispatch:
     inputs:
       max_nodes:
@@ -67,8 +73,13 @@ jobs:
           CHECK_TIMEOUT: ${{ github.event.inputs.timeout || '25' }}
           MAX_CHECK_NODES: ${{ github.event.inputs.max_nodes || '150' }}
           CHECK_RETRIES: '1'
-          EDGE_PER_NODE: '3'
           MIN_SUCCESS_RATIO: '0'
+          # --- 方案 A 专用：每个住宅/低延迟节点保留 3 条不同优选入口做备份（443/8443 交替，后缀 -线1/-线2/-线3）---
+          # 只对住宅节点与 latency <= FAST_LATENCY_MS 的节点生效，其余节点仍是 1 条（vpngate.py:1225）
+          EDGE_PER_NODE: '3'
+          # 用每国上限把总行数压住：每国最多 10 住宅 + 5 机房 → 每国最多 45 行（原默认 50 / 30）
+          MAX_RESIDENTIAL_PER_COUNTRY: '10'
+          MAX_DATACENTER_PER_COUNTRY: '5'
         run: python vpngate.py
 
       - name: Ensure GitHub Pages is enabled
