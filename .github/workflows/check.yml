@@ -12,9 +12,9 @@ name: VPN Gate Node Check
 # 额度估算：CF Workers 免费版 10 万次/天；一轮约 150~200 次请求，12 轮/天 ≈ 2400 次 ≈ 日额 2.4%。
 on:
   schedule:
-    # 每 2 小时的第 17 分钟；timezone 让时间按北京时间理解（00:17 / 02:17 / 04:17 ...）
+    # ⚠️ GitHub Actions 的 schedule.cron 只支持 UTC，没有 timezone 选项。
+    # '17 */2 * * *' UTC = 北京时间 09:17 / 11:17 / 13:17 ...（每 2 小时一次，错开整点防排队丢弃）
     - cron: '17 */2 * * *'
-      timezone: 'Asia/Shanghai'
   workflow_dispatch:
     inputs:
       max_nodes:
